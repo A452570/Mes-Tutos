@@ -1,4 +1,4 @@
-const CACHE = 'mes-tutos-v2';
+const CACHE = 'mes-tutos-v4';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
