@@ -85,12 +85,12 @@ textarea{min-height:80px;resize:vertical}
     <div class="warn" id="dupWarn" hidden></div>
     <label>Lien du reel
       <div class="row">
-        <input type="url" id="fUrl" placeholder="https://www.instagram.com/reel/…" required>
+        <input type="text" inputmode="url" autocapitalize="off" autocorrect="off" id="fUrl" placeholder="https://www.instagram.com/reel/…" required>
         <button type="button" class="btn soft" id="paste">Coller</button>
       </div>
     </label>
     <label>Titre
-      <input type="text" id="fTitle" placeholder="Ex : Ourlet invisible à la main" required>
+      <input type="text" id="fTitle" placeholder="Ex : Ourlet invisible à la main">
     </label>
     <label>Tags
       <div class="chips" id="fTags" style="flex-wrap:wrap;overflow:visible"></div>
@@ -143,6 +143,23 @@ function srcLabel(s){return s==='instagram'?'Instagram':s==='facebook'?'Facebook
 function allTags(){const s=new Set();items.forEach(i=>i.tags.forEach(t=>s.add(t)));return[...s].sort((a,b)=>a.localeCompare(b,'fr'))}
 function normUrl(u){try{const x=new URL(u);x.search='';x.hash='';return(x.hostname+x.pathname).replace(/\/$/,'').toLowerCase()}catch(e){return u}}
 function extractUrl(s){const m=(s||'').match(/https?:\/\/[^\s]+/);return m?m[0]:''}
+function cleanTitle(raw){
+  if(!raw)return'';
+  const line=String(raw).replace(/https?:\/\/[^\s]+/g,' ').split(/\r?\n/).map(l=>l.replace(/\s+/g,' ').trim()).find(l=>l.length>0)||'';
+  let t=line.replace(/^["'«“\-–—:|\s]+|["'»”\-–—:|\s]+$/g,'');
+  if(t.length<3||/^(instagram|facebook|reel|reels|watch|vidéo|video)$/i.test(t))return'';
+  if(t.length>90){t=t.slice(0,90);const k=t.lastIndexOf(' ');if(k>50)t=t.slice(0,k);t+='…'}
+  return t;
+}
+function splitShared(raw){
+  const url=extractUrl(raw);
+  return{url,title:cleanTitle(url?String(raw).replace(url,' '):'')};
+}
+function autoTitle(url){
+  const s=source(url);
+  const d=new Date().toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
+  return (s==='autre'?'Tuto':'Reel '+srcLabel(s))+' du '+d;
+}
 
 function itemText(i){
   let t=i.title+'\n'+i.url;
@@ -242,11 +259,20 @@ function addNewTag(){
 
 $('#add').onclick=()=>openForm(null);
 $('#cancel').onclick=()=>$('#sheet').close();
-$('#fUrl').oninput=checkDup;
+$('#fUrl').oninput=()=>{
+  const v=$('#fUrl').value;
+  const sp=splitShared(v);
+  if(sp.url&&v.trim()!==sp.url){
+    $('#fUrl').value=sp.url;
+    if(sp.title&&!$('#fTitle').value.trim())$('#fTitle').value=sp.title;
+  }
+  checkDup();
+};
 $('#addTag').onclick=addNewTag;
 $('#newTag').onkeydown=e=>{if(e.key==='Enter'||e.key===','){e.preventDefault();addNewTag()}};
 $('#paste').onclick=async()=>{
-  try{const t=await navigator.clipboard.readText();const u=extractUrl(t)||t.trim();if(u){$('#fUrl').value=u;checkDup()}else toast('Presse-papiers vide')}
+  try{const t=await navigator.clipboard.readText();const sp=splitShared(t);const u=sp.url||t.trim();
+    if(u){$('#fUrl').value=u;if(sp.title&&!$('#fTitle').value.trim())$('#fTitle').value=sp.title;checkDup()}else toast('Presse-papiers vide')}
   catch(e){toast('Collez le lien manuellement')}
 };
 $('#form').onsubmit=e=>{
@@ -254,7 +280,8 @@ $('#form').onsubmit=e=>{
   addNewTag();
   const data={url:$('#fUrl').value.trim(),title:$('#fTitle').value.trim(),notes:$('#fNotes').value.trim(),
     fav:$('#fFav').checked,done:$('#fDone').checked,tags:[...formTags]};
-  if(!data.url||!data.title)return;
+  if(!data.url)return;
+  if(!data.title)data.title=autoTitle(data.url);
   if(editing)Object.assign(editing,data);
   else items.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),created:Date.now(),...data});
   save();$('#sheet').close();render();toast('Enregistré ✓');
@@ -301,7 +328,9 @@ $('#file').onchange=async e=>{
     const url=extractUrl(p.get('url'))||extractUrl(p.get('text'))||extractUrl(p.get('title'))||p.get('url')||'';
     history.replaceState(null,'',location.pathname);
     render();
-    openForm(null,{url,title:''});
+    const rest=(s)=>cleanTitle(url?String(s||'').replace(url,' '):s);
+    const title=cleanTitle(p.get('title')&&p.get('title')!==url?p.get('title'):'')||rest(p.get('text'));
+    openForm(null,{url,title});
     setTimeout(()=>$('#fTitle').focus(),300);
     return;
   }
